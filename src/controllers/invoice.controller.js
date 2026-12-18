@@ -1,6 +1,7 @@
 const Invoice = require("../models/Invoice.js");
 const InvoiceConfiguration = require("../models/InvoiceConfiguration.js");
 const Order = require("../models/Order.js");
+const Product = require("../models/Product.js");
 const ProductPricing = require("../models/ProductPricing.js");
 const Tax = require("../models/Tax.js");
 const generateCounter = require("../utils/generateCounter.js");
@@ -26,21 +27,51 @@ const addTaxSnapshotToInvoiceItems = async (payload = {}, existingOrder = null) 
   const pricingByVariant = new Map();
   pricingRows.forEach((pricing) => {
     const key = String(pricing.productVariantId);
-    if (!pricingByVariant.has(key)) pricingByVariant.set(key, pricing);
+    const current = pricingByVariant.get(key);
+    if (!current || (!current.taxId && pricing.taxId)) pricingByVariant.set(key, pricing);
   });
 
-  const taxIds = [...new Set(pricingRows.map((pricing) => pricing.taxId).filter(Boolean).map(String))];
+  const productIds = order.items.map((item) => item.productId).filter(Boolean);
+  const products = productIds.length
+    ? await Product.find({ _id: { $in: productIds } }).select("taxId hsnSac").lean()
+    : [];
+  const productById = new Map(products.map((product) => [String(product._id), product]));
+
+  const taxIds = [...new Set([
+    ...pricingRows.map((pricing) => pricing.taxId),
+    ...products.map((product) => product.taxId),
+  ].filter(Boolean).map(String))];
   const taxes = taxIds.length
     ? await Tax.find({ _id: { $in: taxIds }, isActive: { $ne: false } }).lean()
     : [];
   const taxById = new Map(taxes.map((tax) => [String(tax._id), tax]));
 
+  const orderItemByVariant = new Map(
+    order.items
+      .filter((orderItem) => orderItem.variantId)
+      .map((orderItem) => [String(orderItem.variantId), orderItem]),
+  );
+  const orderItemByProduct = new Map(
+    order.items
+      .filter((orderItem) => orderItem.productId)
+      .map((orderItem) => [String(orderItem.productId), orderItem]),
+  );
+
   return invoiceItems.map((item, index) => {
-    const orderItem = order.items[index];
+    const orderItem = orderItemByVariant.get(String(item.variantId))
+      || orderItemByProduct.get(String(item.productId))
+      || order.items[index];
     const pricing = orderItem?.variantId
       ? pricingByVariant.get(String(orderItem.variantId))
       : null;
-    const tax = pricing?.taxId ? taxById.get(String(pricing.taxId)) : null;
+    const product = orderItem?.productId
+      ? productById.get(String(orderItem.productId))
+      : null;
+    const tax = pricing?.taxId
+      ? taxById.get(String(pricing.taxId))
+      : product?.taxId
+        ? taxById.get(String(product.taxId))
+        : null;
     const cgstRate = Number(tax?.cgstRate ?? item.cgstRate ?? 0);
     const sgstRate = Number(tax?.sgstRate ?? item.sgstRate ?? 0);
     const taxableAmount = Number(item.taxableAmount || 0);
@@ -49,6 +80,9 @@ const addTaxSnapshotToInvoiceItems = async (payload = {}, existingOrder = null) 
 
     return {
       ...item,
+      productId: item.productId || orderItem?.productId || null,
+      variantId: item.variantId || orderItem?.variantId || null,
+      hsnSac: item.hsnSac || product?.hsnSac || "",
       cgstRate,
       sgstRate,
       cgstAmount,
@@ -124,8 +158,15 @@ const createInvoice = async (req, res) => {
           quantity,
           unitPrice: roundMoney(quotedAmount / quantity),
           taxableAmount: quotedAmount,
-          taxAmount: 0,
-          lineTotal: quotedAmount,
+           cgstAmount: roundMoney(quotedAmount * Number(item.cgstRate || 0) / 100),
+           sgstAmount: roundMoney(quotedAmount * Number(item.sgstRate || 0) / 100),
+           taxAmount: roundMoney(
+             quotedAmount * (Number(item.cgstRate || 0) + Number(item.sgstRate || 0)) / 100,
+           ),
+           lineTotal: roundMoney(
+             quotedAmount
+             + quotedAmount * (Number(item.cgstRate || 0) + Number(item.sgstRate || 0)) / 100,
+           ),
         }
         : item);
     }

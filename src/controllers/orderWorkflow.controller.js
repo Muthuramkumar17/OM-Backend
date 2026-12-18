@@ -3,6 +3,7 @@ const Payment = require("../models/Payment.js");
 const { hasPermission } = require("../middleware/checkRole.js");
 const { getWorkflowSnapshot } = require("../services/orderWorkflow.service.js");
 const { successResponse, errorResponse } = require("../utils/response.js");
+const { getSiteVisitFinancials, applySiteVisitFinancials } = require("../utils/siteVisitFinancials.js");
 
 const getOrderWorkflow = async (req, res) => {
   try {
@@ -19,15 +20,19 @@ const getOrderWorkflow = async (req, res) => {
     ) {
       return errorResponse(res, "Order not found", 404);
     }
+    const financials = await getSiteVisitFinancials(order);
+    const financialOrder = order.requiresSiteVisit && financials.quote > 0
+      ? applySiteVisitFinancials(order, financials)
+      : order;
     const scopedOrder = req.isTechnician
       ? {
-          ...order,
+          ...financialOrder,
           fulfillmentGroups: (order.fulfillmentGroups || []).filter(
             (group) => String(group.technicianId || "") === String(req.technicianId || ""),
           ),
           statusHistory: [],
         }
-      : order;
+      : financialOrder;
     const primaryGroup = req.isTechnician ? scopedOrder.fulfillmentGroups[0] : null;
     const canReadPayments = hasPermission(req.role, "PAYMENTS", "canView");
     const payments = canReadPayments

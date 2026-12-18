@@ -10,6 +10,9 @@ const invoiceSchema = new mongoose.Schema(
     customerId: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", required: true },
     billingAddressSnapshot: { type: mongoose.Schema.Types.Mixed, default: null },
     invoiceItems: [{
+      productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", default: null },
+      variantId: { type: mongoose.Schema.Types.ObjectId, ref: "ProductVariant", default: null },
+      hsnSac: { type: String, default: "" },
       description: { type: String, required: true },
       variantDescription: { type: String, default: null },
       quantity: { type: Number, required: true },

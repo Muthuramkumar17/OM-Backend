@@ -3,7 +3,8 @@ const quoteError = (message) => Object.assign(new Error(message), { statusCode: 
 const getApprovedSiteVisitQuote = (order) => {
   const quote = Number(order?.siteVisitReport?.quotedAmount || 0);
   const orderTotal = Number(order?.totalAmount || 0);
-  return quote > 0 && Math.abs(quote - orderTotal) <= 0.01 ? quote : 0;
+  const taxAmount = Number(order?.taxAmount || 0);
+  return quote > 0 && Math.abs(quote + taxAmount - orderTotal) <= 0.01 ? quote : 0;
 };
 
 const applySiteVisitQuote = (order, rawAmount) => {
@@ -45,13 +46,14 @@ const applySiteVisitQuote = (order, rawAmount) => {
   }
 
   item.unitPrice = money(quotedAmount / quantity);
-  item.taxAmount = 0;
-  item.totalAmount = quotedAmount;
+  const taxAmount = money(order.taxAmount || item.taxAmount || 0);
+  item.taxAmount = taxAmount;
+  item.totalAmount = money(quotedAmount + taxAmount);
   item.pricePending = false;
   order.subtotal = quotedAmount;
-  order.taxAmount = 0;
-  order.totalAmount = quotedAmount;
-  order.balanceAmount = money(Math.max(0, quotedAmount - Number(order.paidAmount || 0)));
+  order.taxAmount = taxAmount;
+  order.totalAmount = money(quotedAmount + taxAmount);
+  order.balanceAmount = money(Math.max(0, order.totalAmount - Number(order.paidAmount || 0)));
   order.siteVisitReport = {
     ...(order.siteVisitReport || {}),
     quotedAmount,
