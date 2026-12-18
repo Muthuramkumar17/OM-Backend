@@ -59,7 +59,8 @@ const getCatalogOptions = async (req, res) => {
     const pricingByVariant = new Map();
     for (const p of pricings) {
       const key = String(p.productVariantId);
-      if (!pricingByVariant.has(key)) pricingByVariant.set(key, p);
+      const current = pricingByVariant.get(key);
+      if (!current || (!current.taxId && p.taxId)) pricingByVariant.set(key, p);
     }
 
     const valuesByAttr = new Map();
@@ -127,7 +128,8 @@ const getProductOptions = async (req, res) => {
     const pricingByVariant = new Map();
     for (const p of pricings) {
       const key = String(p.productVariantId);
-      if (!pricingByVariant.has(key)) pricingByVariant.set(key, p);
+      const current = pricingByVariant.get(key);
+      if (!current || (!current.taxId && p.taxId)) pricingByVariant.set(key, p);
     }
 
     const valuesByAttr = new Map();

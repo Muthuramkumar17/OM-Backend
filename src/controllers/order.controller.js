@@ -45,6 +45,74 @@ const {
 } = require("../utils/orderSchedule.js");
 
 const money = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+const getReferenceId = (value) => value?._id || value?.id || value || null;
+
+const addTaxSnapshotToOrderItems = async (order) => {
+  if (!order?.items?.length) return order;
+
+  const variantIds = order.items
+    .map((item) => getReferenceId(item.variantId))
+    .filter(Boolean);
+  const productIds = order.items
+    .map((item) => getReferenceId(item.productId))
+    .filter(Boolean);
+
+  const pricingRows = await ProductPricing.find({
+    productVariantId: { $in: variantIds },
+    isActive: { $ne: false },
+  }).sort({ createdAt: -1 }).lean();
+  const pricingByVariant = new Map();
+  pricingRows.forEach((pricing) => {
+    const key = String(pricing.productVariantId);
+    const current = pricingByVariant.get(key);
+    if (!current || (!current.taxId && pricing.taxId)) pricingByVariant.set(key, pricing);
+  });
+
+  const products = productIds.length
+    ? await Product.find({ _id: { $in: productIds } }).select("taxId hsnSac").lean()
+    : [];
+  const productById = new Map(products.map((product) => [String(product._id), product]));
+
+  const taxIds = [...new Set([
+    ...pricingRows.map((pricing) => pricing.taxId),
+    ...products.map((product) => product.taxId),
+  ].filter(Boolean).map(String))];
+  const taxes = taxIds.length
+    ? await Tax.find({ _id: { $in: taxIds }, isActive: { $ne: false } }).lean()
+    : [];
+  const taxById = new Map(taxes.map((tax) => [String(tax._id), tax]));
+
+  return {
+    ...order,
+    items: order.items.map((item) => {
+      const variantId = getReferenceId(item.variantId);
+      const pricing = variantId ? pricingByVariant.get(String(variantId)) : null;
+      const product = productById.get(String(getReferenceId(item.productId)));
+      const tax = pricing?.taxId
+        ? taxById.get(String(pricing.taxId))
+        : product?.taxId
+          ? taxById.get(String(product.taxId))
+          : null;
+      const cgstRate = Number(tax?.cgstRate || 0);
+      const sgstRate = Number(tax?.sgstRate || 0);
+      const taxAmount = Number(item.taxAmount || 0);
+      const lineTotal = Number(item.totalAmount || 0);
+      const taxableAmount = Math.max(0, lineTotal - taxAmount);
+      const cgstAmount = money(taxableAmount * cgstRate / 100);
+      const sgstAmount = money(taxableAmount * sgstRate / 100);
+
+      return {
+        ...item,
+        hsnSac: item.hsnSac || product?.hsnSac || item.productId?.hsnSac || "",
+        cgstRate,
+        sgstRate,
+        cgstAmount,
+        sgstAmount,
+        taxableAmount,
+      };
+    }),
+  };
+};
 const checkoutError = (message) => Object.assign(new Error(message), { statusCode: 400 });
 const normalizeGroupKey = (value) => String(value || "").trim().toUpperCase();
 const getPayableTotal = (order) => Math.max(
@@ -529,7 +597,8 @@ const createOrderCheckout = async (req, res, draftPaymentOnly = false) => {
       const pricingByVariantId = new Map();
       for (const p of pricings) {
         const key = String(p.productVariantId);
-        if (!pricingByVariantId.has(key)) pricingByVariantId.set(key, p);
+        const current = pricingByVariantId.get(key);
+        if (!current || (!current.taxId && p.taxId)) pricingByVariantId.set(key, p);
       }
       const taxById = new Map(taxes.map((t) => [String(t._id), t]));
 
@@ -1030,11 +1099,12 @@ const getOrderById = async (req, res) => {
     const scopedItem = req.isTechnician
       ? scopeOrderToTechnician(item, req.technicianId)
       : item;
+    const taxSnapshotOrder = await addTaxSnapshotToOrderItems(scopedItem);
     const canReadPayments = hasPermission(req.role, "PAYMENTS", "canView");
     const payments = canReadPayments
       ? await Payment.find({ orderId: item._id }).sort({ installmentNumber: 1, createdAt: 1 }).lean()
       : [];
-    const reconciled = await reconcileOrderPaymentState(scopedItem, payments);
+    const reconciled = await reconcileOrderPaymentState(taxSnapshotOrder, payments);
     const primaryGroup = req.isTechnician ? scopedItem.fulfillmentGroups[0] : null;
     const workflow = await getWorkflowSnapshot(reconciled, {
       payments,
@@ -1569,6 +1639,16 @@ const updateSiteVisitQuote = async (req, res) => {
     if (!Number.isFinite(discountAmount) || discountAmount < 0 || discountAmount > quotedAmount) {
       return errorResponse(res, "Discount must be between zero and the quotation amount.", 400);
     }
+    const siteVisitItem = order.items?.[0];
+    const siteVisitProduct = siteVisitItem?.productId
+      ? await Product.findById(siteVisitItem.productId).select("taxId").lean()
+      : null;
+    const siteVisitTax = siteVisitProduct?.taxId
+      ? await Tax.findOne({ _id: siteVisitProduct.taxId, isActive: { $ne: false } }).lean()
+      : null;
+    const siteVisitTaxRate = Number(siteVisitTax?.cgstRate || 0) + Number(siteVisitTax?.sgstRate || 0);
+    order.taxAmount = money(quotedAmount * siteVisitTaxRate / 100);
+    if (siteVisitItem) siteVisitItem.taxAmount = order.taxAmount;
     applySiteVisitQuote(order, quotedAmount);
     order.paidAmount = paidAmount;
     order.amountReceived = paidAmount;

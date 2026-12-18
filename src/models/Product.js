@@ -19,6 +19,11 @@ const productSchema = new mongoose.Schema(
       default: "",
       trim: true,
     },
+    taxId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Tax",
+      default: null,
+    },
 
     description: {
       type: String,

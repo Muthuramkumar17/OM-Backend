@@ -8,14 +8,13 @@ const {
   isSiteVisitOrder,
 } = require("../utils/orderPaymentState.js");
 const { getApprovedSiteVisitQuote } = require("../utils/siteVisitQuote.js");
+const { getSiteVisitFinancials, applySiteVisitFinancials } = require("../utils/siteVisitFinancials.js");
 const money = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 const payableTotal = (order) => Math.max(
   0,
   Math.round((
-    (isSiteVisitOrder(order)
-      ? Number(order.siteVisitReport?.quotedAmount || 0)
-      : Number(order.totalAmount || 0)) -
+    Number(order.totalAmount || 0) -
     Number(order.discountAmount || 0) +
     Number(order.roundOffAmount || 0)
   ) * 100) / 100,
@@ -25,6 +24,10 @@ const updateOrderAdjustments = async (req, res) => {
   try {
     const order = await Order.findById(req.params.orderId);
     if (!order) return errorResponse(res, "Order not found", 404);
+    if (isSiteVisitOrder(order)) {
+      const financials = await getSiteVisitFinancials(order);
+      Object.assign(order, applySiteVisitFinancials(order.toObject(), financials));
+    }
     if (
       String(order.status || "").toUpperCase() === "CANCELLED" ||
       String(order.paymentStatus || "").toUpperCase() === "PAID"
@@ -84,6 +87,10 @@ const createPayment = async (req, res) => {
     if (!orderId || !Number.isFinite(Number(amount)) || Number(amount) <= 0) return errorResponse(res, "A valid order and positive payment amount are required.", 400);
     const order = await Order.findById(orderId);
     if (!order) return errorResponse(res, "Order not found", 404);
+    if (isSiteVisitOrder(order)) {
+      const financials = await getSiteVisitFinancials(order);
+      Object.assign(order, applySiteVisitFinancials(order.toObject(), financials));
+    }
     if (String(order.status || "").toUpperCase() === "CANCELLED") {
       return errorResponse(res, "Payments cannot be recorded for a cancelled order.", 400);
     }

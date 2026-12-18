@@ -145,12 +145,13 @@ const seed = async () => {
       if (existingProduct) {
         await Product.updateOne(
           { _id: existingProduct._id },
-          { $set: productData },
+          { $set: { ...productData, taxId: karnatakaTax._id } },
           { runValidators: true }
         );
       } else {
         await Product.create({
           ...productData,
+          taxId: karnatakaTax._id,
           productCode: await generateCounter("product", "PROD"),
         });
       }
