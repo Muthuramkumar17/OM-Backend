@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const Technician = require("../models/Technician.js");
 const User = require("../models/User.js");
 const Role = require("../models/Role.js");
+const { invalidateAuthCache } = require("../services/authCache.js");
 const generateCounter = require("../utils/generateCounter.js");
 const { successResponse, errorResponse } = require("../utils/response.js");
 
@@ -64,6 +65,7 @@ const createTechnician = async (req, res) => {
       technicianCode: generatedCode,
       createdBy: req.user?.userId || null,
     });
+    invalidateAuthCache(user._id);
     return successResponse(res, { technician: item, temporaryPassword }, "Technician created successfully", 201);
   } catch (error) { return errorResponse(res, error.message); }
 };
@@ -111,6 +113,8 @@ const updateTechnician = async (req, res) => {
     });
     const { temporaryPassword: _ignoredPassword, ...technicianBody } = req.body;
     const item = await Technician.findByIdAndUpdate(req.params.id, { ...technicianBody, userId: user._id, updatedBy: req.user?.userId || null }, { new: true, runValidators: true });
+    invalidateAuthCache(existing.userId);
+    invalidateAuthCache(user._id);
     return successResponse(res, { technician: item, temporaryPassword }, "Technician updated successfully");
   } catch (error) { return errorResponse(res, error.message); }
 };
@@ -119,6 +123,7 @@ const deleteTechnician = async (req, res) => {
   try {
     const item = await Technician.findByIdAndUpdate(req.params.id, { isActive: false, updatedBy: req.user?.userId || null }, { new: true });
     if (!item) return errorResponse(res, "Technician not found", 404);
+    invalidateAuthCache(item.userId);
     return successResponse(res, item, "Technician deleted successfully");
   } catch (error) { return errorResponse(res, error.message); }
 };

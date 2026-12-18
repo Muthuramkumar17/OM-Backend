@@ -1,4 +1,5 @@
 const Role = require("../models/Role.js");
+const { invalidateAuthCache } = require("../services/authCache.js");
 
 const { successResponse, errorResponse } = require("../utils/response.js");
 
@@ -72,6 +73,8 @@ const updateRole = async (req, res) => {
       return errorResponse(res, "Role not found", 404);
     }
 
+    invalidateAuthCache();
+
     return successResponse(res, role, "Role updated successfully");
   } catch (error) {
     return errorResponse(res, error.message);
@@ -86,6 +89,8 @@ const deleteRole = async (req, res) => {
     if (!role) {
       return errorResponse(res, "Role not found", 404);
     }
+
+    invalidateAuthCache();
 
     return successResponse(res, role, "Role deleted successfully");
   } catch (error) {

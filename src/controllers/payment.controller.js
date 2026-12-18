@@ -40,14 +40,14 @@ const updateOrderAdjustments = async (req, res) => {
     if (!Number.isFinite(discountAmount) || discountAmount < 0) {
       return errorResponse(res, "Discount must be zero or a positive amount.", 400);
     }
-    if (discountAmount > Number(order.totalAmount || 0)) {
-      return errorResponse(res, "Discount cannot exceed the order total.", 400);
-    }
-
     const paymentRows = await Payment.find({ orderId: order._id }).select("amount").lean();
     const paidAmount = money(getOrderPaidAmount(order, paymentRows));
     if (paidAmount >= payableTotal(order)) {
       return errorResponse(res, "Payment adjustments are unavailable after full payment.", 400);
+    }
+    const maximumDiscount = Math.max(0, money(Number(order.totalAmount || 0) - paidAmount));
+    if (discountAmount > maximumDiscount) {
+      return errorResponse(res, `Discount cannot exceed the remaining payable balance of ${maximumDiscount.toFixed(2)}.`, 400);
     }
     const beforeRoundOff = Math.round((Number(order.totalAmount || 0) - discountAmount) * 100) / 100;
     const adjustedTotal = Math.max(0, Math.round(beforeRoundOff));

@@ -2,6 +2,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User.js");
 const Technician = require("../models/Technician.js");
 const { authorizeRequest, hasPermission } = require("./checkRole.js");
+const { getCachedAuth, setCachedAuth } = require("../services/authCache.js");
 
 const {
   errorResponse,
@@ -31,18 +32,24 @@ const auth = async (req, res, next) => {
       process.env.JWT_SECRET
     );
 
-    const [user, technician] = await Promise.all([
-      User.findById(decoded.userId)
-        .select("isActive roleId")
-        .populate("roleId")
-        .lean(),
-      Technician.findOne({
-        userId: decoded.userId,
-        isActive: { $ne: false },
-      })
-        .select("_id")
-        .lean(),
-    ]);
+    let authState = getCachedAuth(decoded.userId);
+    if (!authState) {
+      const [user, technician] = await Promise.all([
+        User.findById(decoded.userId)
+          .select("isActive roleId")
+          .populate("roleId")
+          .lean(),
+        Technician.findOne({
+          userId: decoded.userId,
+          isActive: { $ne: false },
+        })
+          .select("_id")
+          .lean(),
+      ]);
+      authState = setCachedAuth(decoded.userId, { user, technician });
+    }
+
+    const { user, technician } = authState;
 
     if (
       !user ||

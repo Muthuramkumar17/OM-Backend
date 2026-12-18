@@ -26,7 +26,7 @@ const auditLogRoutes = require("./routes/auditLog.routes.js");
 
 const app = express();
 
-app.use(cors());
+app.use(cors({ maxAge: 600 }));
 app.use(express.json());
 
 // Backend Status
