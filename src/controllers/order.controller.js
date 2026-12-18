@@ -1138,10 +1138,11 @@ const getOrderSummary = async (req, res) => {
     ]);
 
     const counts = summary?.counts?.[0] || { pendingOrders: 0, completedOrders: 0 };
-    const todayOrders = await Order.populate(summary?.todayOrders || [], {
-      path: "customerId",
-      select: "fullName mobile",
-    });
+    const todayOrders = await Order.populate(summary?.todayOrders || [], [
+      { path: "customerId", select: "fullName mobile" },
+      { path: "technicianId", select: "name" },
+      { path: "fulfillmentGroups.technicianId", select: "name" },
+    ]);
 
     return successResponse(res, {
       kpis: {

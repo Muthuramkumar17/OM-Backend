@@ -59,6 +59,38 @@ const addTaxSnapshotToInvoiceItems = async (payload = {}, existingOrder = null) 
   });
 };
 
+// Rebuild the tax snapshot when reading older invoices that were saved before
+// product-level GST rates were persisted on invoice items. This keeps preview
+// and PDF output aligned with the current backend product pricing/tax setup.
+const hydrateInvoiceTaxSnapshot = async (invoice) => {
+  if (!invoice?.orderId || !Array.isArray(invoice.invoiceItems) || !invoice.invoiceItems.length) {
+    return invoice;
+  }
+
+  const order = await Order.findById(invoice.orderId).select("items roundOffAmount").lean();
+  if (!order?.items?.length) return invoice;
+
+  const invoiceItems = await addTaxSnapshotToInvoiceItems(
+    { orderId: invoice.orderId, invoiceItems: invoice.invoiceItems },
+    order,
+  );
+  const taxAmount = roundMoney(
+    invoiceItems.reduce((sum, item) => sum + Number(item.taxAmount || 0), 0),
+  );
+  const subtotal = Number(invoice.taxableAmount ?? invoice.subtotal ?? 0);
+  const discount = Number(invoice.discount || 0);
+  const roundOff = Number(invoice.roundOff ?? order.roundOffAmount ?? 0);
+  const totalAmount = roundMoney(Math.max(0, subtotal - discount + taxAmount + roundOff));
+
+  return {
+    ...invoice,
+    invoiceItems,
+    taxAmount,
+    totalAmount,
+    balanceDue: Math.max(0, totalAmount - Number(invoice.amountPaid || 0)),
+  };
+};
+
 const createInvoice = async (req, res) => {
   try {
     const order = req.body.orderId
@@ -102,7 +134,7 @@ const createInvoice = async (req, res) => {
       : Number(req.body.taxableAmount ?? req.body.subtotal ?? invoiceItems.reduce((sum, item) => sum + Number(item.taxableAmount || 0), 0));
     const discount = isSiteVisitOrder
       ? Number(order.discountAmount || 0)
-      : Number(req.body.discount || 0);
+      : Number(req.body.discount ?? order.discountAmount ?? 0);
     const taxAmount = roundMoney(invoiceItems.reduce((sum, item) => sum + Number(item.taxAmount || 0), 0));
     const roundOff = Number(req.body.roundOff ?? order?.roundOffAmount ?? 0);
     const totalAmount = roundMoney(Math.max(0, subtotal - discount + taxAmount + roundOff));
@@ -132,6 +164,7 @@ const createInvoice = async (req, res) => {
       ...req.body,
       invoiceItems,
       subtotal,
+      discount,
       taxableAmount: subtotal,
       taxAmount,
       totalAmount,
@@ -178,7 +211,8 @@ const getInvoices = async (req, res) => {
     const visibleItems = items.filter(
       (item) => !(siteVisitOrderIds.has(String(item.orderId)) && Number(item.totalAmount || 0) <= 0),
     );
-    return successResponse(res, visibleItems, "Invoices fetched successfully");
+    const hydratedItems = await Promise.all(visibleItems.map(hydrateInvoiceTaxSnapshot));
+    return successResponse(res, hydratedItems, "Invoices fetched successfully");
   } catch (error) { return errorResponse(res, error.message); }
 };
 
@@ -186,7 +220,7 @@ const getInvoiceById = async (req, res) => {
   try {
     const item = await Invoice.findById(req.params.id).lean();
     if (!item) return errorResponse(res, "Invoice not found", 404);
-    return successResponse(res, item, "Invoice fetched successfully");
+    return successResponse(res, await hydrateInvoiceTaxSnapshot(item), "Invoice fetched successfully");
   } catch (error) { return errorResponse(res, error.message); }
 };
 
