@@ -2,6 +2,14 @@ const Address = require("../models/Address.js");
 
 const { successResponse, errorResponse } = require("../utils/response.js");
 
+const normalizeLocationFields = (fields) => ({
+  ...fields,
+  district:
+    typeof fields.district === "string" && fields.district.trim()
+      ? fields.district.trim()
+      : null,
+});
+
 const makeAddressDefault = async (addressId, updatedBy) => {
   const address = await Address.findById(addressId);
   if (!address) return { error: "Address not found", statusCode: 404 };
@@ -47,7 +55,7 @@ const createAddress = async (req, res) => {
   try {
     const { isDefault, ...addressFields } = req.body;
     const address = await Address.create({
-      ...addressFields,
+      ...normalizeLocationFields(addressFields),
       isDefault: false,
       createdBy: req.user?.userId || null,
     });
@@ -121,7 +129,7 @@ const updateAddress = async (req, res) => {
       );
     }
     const update = {
-      ...req.body,
+      ...normalizeLocationFields(req.body),
       updatedBy: req.user?.userId || null,
     };
     if (req.body.isActive === false) update.isDefault = false;

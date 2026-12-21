@@ -102,7 +102,7 @@ const getCustomers = async (
           customer: { $in: customers.map((customer) => customer._id) },
           isActive: { $ne: false },
         })
-          .select("customer city area createdAt")
+          .select("customer city area district state createdAt")
           .sort({ createdAt: -1 })
           .lean()
       : [];
@@ -118,6 +118,8 @@ const getCustomers = async (
       return {
         ...customer,
         city: address?.city || address?.area || "",
+        district: address?.district || "",
+        state: address?.state || "",
       };
     });
     if (!hasPagination) {

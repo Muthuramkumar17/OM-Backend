@@ -8,6 +8,9 @@ const PaymentMethod = require("../models/PaymentMethod.js");
 const TimeSlot = require("../models/TimeSlot.js");
 const Skill = require("../models/Skill.js");
 const Tax = require("../models/Tax.js");
+const State = require("../models/State.js");
+const District = require("../models/District.js");
+const City = require("../models/City.js");
 const Product = require("../models/Product.js");
 const ProductAttribute = require("../models/ProductAttribute.js");
 const ProductAttributeValue = require("../models/ProductAttributeValue.js");
@@ -30,6 +33,73 @@ const upsertSeedItem = (Model, filter, data) =>
       runValidators: true,
     }
   );
+
+const seedLocationCatalog = async () => {
+  const desiredStates = seedData.locationCatalog.map(
+    (state) => state.stateName,
+  );
+  const desiredDistricts = seedData.locationCatalog.flatMap((state) =>
+    state.districts.map((district) => district.districtName),
+  );
+  const desiredCities = seedData.locationCatalog.flatMap((state) =>
+    state.districts.flatMap((district) => district.cities),
+  );
+
+  for (const stateData of seedData.locationCatalog) {
+    const state = await upsertSeedItem(
+      State,
+      { stateName: stateData.stateName },
+      { stateName: stateData.stateName, isActive: true },
+    );
+    for (const districtData of stateData.districts) {
+      const district = await upsertSeedItem(
+        District,
+        {
+          stateId: state._id,
+          districtName: districtData.districtName,
+        },
+        {
+          stateId: state._id,
+          districtName: districtData.districtName,
+          isActive: true,
+        },
+      );
+      for (const cityName of districtData.cities) {
+        await City.findOneAndUpdate(
+          { districtId: district._id, cityName },
+          {
+            $setOnInsert: {
+              districtId: district._id,
+              stateId: state._id,
+              cityName,
+              createdBy: null,
+            },
+            $set: { isActive: true },
+          },
+          {
+            upsert: true,
+            returnDocument: "after",
+            runValidators: true,
+          },
+        );
+      }
+    }
+  }
+
+  await State.updateMany(
+    { createdBy: null, stateName: { $nin: desiredStates } },
+    { $set: { isActive: false } },
+  );
+  await District.updateMany(
+    { createdBy: null, districtName: { $nin: desiredDistricts } },
+    { $set: { isActive: false } },
+  );
+  await City.updateMany(
+    { createdBy: null, cityName: { $nin: desiredCities } },
+    { $set: { isActive: false } },
+  );
+  console.log("Location catalog seeded");
+};
 
 const seedTestUsers = async () => {
   if (process.env.NODE_ENV === "production") {
@@ -88,6 +158,8 @@ const seed = async () => {
     console.log("Roles seeded");
 
     await seedTestUsers();
+
+    await seedLocationCatalog();
 
     for (const paymentMethod of seedData.paymentMethods) {
       await upsertSeedItem(

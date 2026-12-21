@@ -73,9 +73,12 @@ const getAvailableTimeSlots = async (req, res) => {
       return intervals.map((interval) => {
         const startMins = parseTimeToMinutes(interval.startTime);
         const isPastToday = isToday && startMins !== null && startMins <= istNow.minutes;
-        const conflicts = hasExplicitDuration
-          ? getConflictingBookings(bookings, interval.timeSlotId, interval.startTime, interval.endTime)
-          : [];
+        const conflicts = getConflictingBookings(
+          bookings,
+          interval.timeSlotId,
+          interval.startTime,
+          interval.endTime,
+        );
         let reason = null;
         if (isPastDate) reason = "Date has passed";
         else if (isPastToday) reason = "Slot time has passed for today";
@@ -87,9 +90,7 @@ const getAvailableTimeSlots = async (req, res) => {
         return {
           ...interval,
           shift: slot.shift || "General",
-          bookedCount: hasExplicitDuration
-            ? conflicts.length
-            : bookings.filter((booking) => booking.timeSlotId === interval.timeSlotId).length,
+          bookedCount: conflicts.length,
           available: !reason,
           unavailableReason: reason,
         };

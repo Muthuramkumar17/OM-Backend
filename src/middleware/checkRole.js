@@ -3,6 +3,7 @@ const RESOURCE_MODULES = new Map([
   ["/api/users", "USERS"],
   ["/api/customers", "CUSTOMERS"],
   ["/api/addresses", "CUSTOMER_ADDRESSES"],
+  ["/api/states", "SETTINGS"],
   ["/api/products", "PRODUCTS"],
   ["/api/product-attributes", "PRODUCT_ATTRIBUTES"],
   ["/api/product-attribute-values", "PRODUCT_ATTRIBUTES"],

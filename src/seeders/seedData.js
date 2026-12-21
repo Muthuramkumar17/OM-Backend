@@ -82,6 +82,22 @@ const technicianPermissions = permissionsFor({
 });
 
 module.exports = {
+  locationCatalog: [
+    {
+      stateName: "Tamil Nadu",
+      districts: [
+        { districtName: "Chennai", cities: ["Chennai"] },
+        { districtName: "Madurai", cities: ["Madurai"] },
+      ],
+    },
+    {
+      stateName: "Karnataka",
+      districts: [
+        { districtName: "Bengaluru Urban", cities: ["Bengaluru"] },
+        { districtName: "Dakshina Kannada", cities: ["Mangaluru"] },
+      ],
+    },
+  ],
   roles: [
     {
       roleName: "Admin",
