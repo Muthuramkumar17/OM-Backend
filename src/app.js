@@ -6,6 +6,7 @@ const authRoutes = require("./routes/auth.routes.js");
 const userRoutes = require("./routes/user.routes.js");
 const customerRoutes = require("./routes/customer.routes.js");
 const addressRoutes = require("./routes/address.routes.js");
+const stateRoutes = require("./routes/state.routes.js");
 const productRoutes = require("./routes/product.routes.js");
 const productAttributeRoutes = require("./routes/productAttribute.routes.js");
 const productAttributeValueRoutes = require("./routes/productAttributeValue.routes.js");
@@ -26,7 +27,18 @@ const auditLogRoutes = require("./routes/auditLog.routes.js");
 
 const app = express();
 
-app.use(cors({ maxAge: 600 }));
+app.use(
+  cors({
+    origin: [
+      "https://om-frontend.deep-cleaning-frontend.workers.dev",
+      "http://localhost:5173",
+    ],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
+  })
+);
+
 app.use(express.json());
 
 // Backend Status
@@ -49,6 +61,7 @@ app.use("/api/users", userRoutes);
 // Customer Routes
 app.use("/api/customers", customerRoutes);
 app.use("/api/addresses", addressRoutes);
+app.use("/api/states", stateRoutes);
 
 // Product Routes
 app.use("/api/products", productRoutes);

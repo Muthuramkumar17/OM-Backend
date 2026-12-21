@@ -10,6 +10,7 @@ const addressSchema = new mongoose.Schema(
     street: { type: String, required: true, trim: true, default: null },
     area: { type: String, required: true, trim: true, match: [/^(?=.*\p{L})[\p{L}\d\s.'-]+$/u, "Area must contain at least one letter"] },
     city: { type: String, required: true, trim: true, match: [/^[\p{L}][\p{L}\s.'-]*$/u, "City may contain letters and spaces only"] },
+    district: { type: String, trim: true, default: null, match: [/^[\p{L}][\p{L}\s.'-]*$/u, "District may contain letters and spaces only"] },
     state: { type: String, required: true, trim: true, match: [/^[\p{L}][\p{L}\s.'-]*$/u, "State may contain letters and spaces only"] },
     pincode: { type: String, required: true, trim: true, default: null, match: [/^\d{6}$/, "Pincode must contain exactly 6 digits"] },
     isActive: { type: Boolean, default: true },

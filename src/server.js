@@ -6,6 +6,9 @@ const connectDB = require("./config/db.js");
 const {
   ensureDefaultOrderStatuses,
 } = require("./controllers/orderStatus.controller.js");
+const {
+  migrateLegacyLocationCatalog,
+} = require("./controllers/state.controller.js");
 
 const PORT = process.env.PORT || 5000;
 
@@ -13,6 +16,7 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
     await connectDB();
+    await migrateLegacyLocationCatalog();
     await ensureDefaultOrderStatuses();
 
     const server = app.listen(PORT, () => {
