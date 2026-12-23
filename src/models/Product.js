@@ -18,6 +18,11 @@ const productSchema = new mongoose.Schema(
       type: String,
       default: "",
       trim: true,
+      validate: {
+        validator: (value) =>
+          value === "" || /^(?:[0-9]{4}|[0-9]{6}|[0-9]{8})$/.test(value),
+        message: "HSN/SAC must contain 4, 6, or 8 digits",
+      },
     },
     taxId: {
       type: mongoose.Schema.Types.ObjectId,

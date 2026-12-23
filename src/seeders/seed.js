@@ -1,5 +1,10 @@
 require("dotenv").config();
 
+const mongoose = require("mongoose");
+const { formatTextPlugin } = require("../utils/response.js");
+
+mongoose.plugin(formatTextPlugin);
+
 const connectDB = require("../config/db.js");
 
 const Role = require("../models/Role.js");
@@ -42,7 +47,9 @@ const seedLocationCatalog = async () => {
     state.districts.map((district) => district.districtName),
   );
   const desiredCities = seedData.locationCatalog.flatMap((state) =>
-    state.districts.flatMap((district) => district.cities),
+    state.districts.flatMap((district) =>
+      district.cities.map((city) => city.cityName),
+    ),
   );
 
   for (const stateData of seedData.locationCatalog) {
@@ -64,17 +71,20 @@ const seedLocationCatalog = async () => {
           isActive: true,
         },
       );
-      for (const cityName of districtData.cities) {
+      for (const cityData of districtData.cities) {
         await City.findOneAndUpdate(
-          { districtId: district._id, cityName },
+          { districtId: district._id, cityName: cityData.cityName },
           {
             $setOnInsert: {
               districtId: district._id,
               stateId: state._id,
-              cityName,
+              cityName: cityData.cityName,
               createdBy: null,
             },
-            $set: { isActive: true },
+            $set: {
+              isActive: true,
+              pincode: cityData.pincode,
+            },
           },
           {
             upsert: true,
