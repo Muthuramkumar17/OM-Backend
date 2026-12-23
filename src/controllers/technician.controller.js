@@ -51,7 +51,7 @@ const createTechnician = async (req, res) => {
     if (!Array.isArray(req.body.skillIds) || req.body.skillIds.length === 0) {
       return errorResponse(res, "Assign at least one skill to the technician.", 400);
     }
-    const { temporaryPassword, user } = await resolveTechnicianUser({
+    const { user } = await resolveTechnicianUser({
       email: req.body.email,
       name: req.body.name,
       requestedPassword: req.body.temporaryPassword,
@@ -66,7 +66,7 @@ const createTechnician = async (req, res) => {
       createdBy: req.user?.userId || null,
     });
     invalidateAuthCache(user._id);
-    return successResponse(res, { technician: item, temporaryPassword }, "Technician created successfully", 201);
+    return successResponse(res, { technician: item }, "Technician created successfully", 201);
   } catch (error) { return errorResponse(res, error.message); }
 };
 
@@ -104,7 +104,7 @@ const updateTechnician = async (req, res) => {
     }
     const existing = await Technician.findById(req.params.id);
     if (!existing) return errorResponse(res, "Technician not found", 404);
-    const { temporaryPassword, user } = await resolveTechnicianUser({
+    const { user } = await resolveTechnicianUser({
       email: req.body.email || existing.email,
       name: req.body.name || existing.name,
       currentUserId: existing.userId,
@@ -115,7 +115,7 @@ const updateTechnician = async (req, res) => {
     const item = await Technician.findByIdAndUpdate(req.params.id, { ...technicianBody, userId: user._id, updatedBy: req.user?.userId || null }, { new: true, runValidators: true });
     invalidateAuthCache(existing.userId);
     invalidateAuthCache(user._id);
-    return successResponse(res, { technician: item, temporaryPassword }, "Technician updated successfully");
+    return successResponse(res, { technician: item }, "Technician updated successfully");
   } catch (error) { return errorResponse(res, error.message); }
 };
 

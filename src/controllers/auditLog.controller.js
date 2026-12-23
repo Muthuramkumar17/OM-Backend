@@ -16,18 +16,45 @@ const createAuditLog = async (req, res) => {
  
 const getAuditLogs = async (req, res) => {
   try {
-    const filter = {};
-    if (req.query.entity) filter.entity = req.query.entity;
+    const filter = { isActive: { $ne: false } };
+    if (req.query.entity) filter.entity = { $regex: String(req.query.entity).trim(), $options: "i" };
     if (req.query.entityId) filter.entityId = req.query.entityId;
+    if (req.query.action) filter.action = String(req.query.action).trim().toUpperCase();
+    if (req.query.from || req.query.to) {
+      filter.createdAt = {};
+      if (req.query.from) filter.createdAt.$gte = new Date(`${req.query.from}T00:00:00.000Z`);
+      if (req.query.to) filter.createdAt.$lt = new Date(`${req.query.to}T00:00:00.000Z`);
+      if (req.query.to) filter.createdAt.$lt.setUTCDate(filter.createdAt.$lt.getUTCDate() + 1);
+    }
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(500, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
-    const items = await AuditLog.find(filter)
+    let query = AuditLog.find(filter);
+    if (req.query.performedBy) {
+      const userPattern = String(req.query.performedBy).trim();
+      const users = await require("../models/User.js").find({
+        $or: [
+          { name: { $regex: userPattern, $options: "i" } },
+          { email: { $regex: userPattern, $options: "i" } },
+        ],
+      }).select("_id").lean();
+      filter.performedBy = { $in: users.map((user) => user._id) };
+      query = AuditLog.find(filter);
+    }
+    const [items, total] = await Promise.all([
+      query
       .populate("performedBy", "name email")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      .lean();
-    return successResponse(res, items, "AuditLogs fetched successfully");
+      .lean(),
+      AuditLog.countDocuments(filter),
+    ]);
+    return successResponse(res, items, "AuditLogs fetched successfully", 200, {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    });
   } catch (error) {
     return errorResponse(res, error.message);
   }
