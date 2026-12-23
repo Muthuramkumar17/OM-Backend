@@ -1,5 +1,6 @@
 const Customer = require("../models/Customer.js");
 const Address = require("../models/Address.js");
+const writeAuditLog = require("../utils/writeAuditLog.js");
 
 const generateCounter = require("../utils/generateCounter.js");
 
@@ -110,6 +111,7 @@ const createCustomer = async (req, res) => {
           req.user?.userId || null,
       });
 
+    await writeAuditLog({ req, entity: "Customer", entityId: customer._id, action: "CREATE", after: customer.toObject() });
     return successResponse(
       res,
       customer,
@@ -295,6 +297,7 @@ const updateCustomer = async (
       );
     }
 
+    await writeAuditLog({ req, entity: "Customer", entityId: updatedCustomer._id, action: "UPDATE", before: currentCustomer, after: updatedCustomer.toObject() });
     return successResponse(
       res,
       customer,

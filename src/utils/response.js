@@ -2,12 +2,14 @@ const successResponse = (
   res,
   data = null,
   message = "Success",
-  statusCode = 200
+  statusCode = 200,
+  meta = null,
 ) => {
   return res.status(statusCode).json({
     success: true,
     message,
-    data
+    data,
+    ...(meta ? { meta } : {}),
   });
 };
 

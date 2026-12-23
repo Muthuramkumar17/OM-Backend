@@ -1791,6 +1791,9 @@ const updateFulfillmentGroup = async (req, res, existingOrder = null) => {
       OrderStatus.findOne({ code: nextStatusCode, isActive: { $ne: false } }).lean(),
     ]);
     if (!targetStatusRecord) return errorResponse(res, `Invalid fulfillment status: ${nextStatusCode}`, 400);
+    if (nextStatusCode === "COMPLETED" && currentStatusCode !== "IN_PROGRESS") {
+      return errorResponse(res, "The fulfillment must be In Progress before it can be completed.", 400);
+    }
     if (currentStatusCode !== nextStatusCode) {
       const sequentialError = getSequentialWorkflowError(
         currentStatusRecord,
