@@ -86,15 +86,27 @@ module.exports = {
     {
       stateName: "Tamil Nadu",
       districts: [
-        { districtName: "Chennai", cities: ["Chennai"] },
-        { districtName: "Madurai", cities: ["Madurai"] },
+        {
+          districtName: "Chennai",
+          cities: [{ cityName: "Chennai", pincode: "600001" }],
+        },
+        {
+          districtName: "Madurai",
+          cities: [{ cityName: "Madurai", pincode: "625001" }],
+        },
       ],
     },
     {
       stateName: "Karnataka",
       districts: [
-        { districtName: "Bengaluru Urban", cities: ["Bengaluru"] },
-        { districtName: "Dakshina Kannada", cities: ["Mangaluru"] },
+        {
+          districtName: "Bengaluru Urban",
+          cities: [{ cityName: "Bengaluru", pincode: "560001" }],
+        },
+        {
+          districtName: "Dakshina Kannada",
+          cities: [{ cityName: "Mangaluru", pincode: "575001" }],
+        },
       ],
     },
   ],
@@ -198,7 +210,7 @@ module.exports = {
     },
     {
       skillName: "Site Visit",
-      description: "On-site assessment and measurement",
+      description: "On-Site Assessment And Measurement",
       displayOrder: 3,
     },
   ],
@@ -214,7 +226,7 @@ module.exports = {
   ],
 
   invoiceConfiguration: {
-    companyName: "Meenakousalya private limited",
+    companyName: "Meenakousalya Private Limited",
     companyAddress: {
       line1: "Ground Floor, Bearing Door No.514, K. R. Garden 8th Block, Koramangala",
       line2: "Gadag Betageri, Bengaluru",
@@ -239,9 +251,9 @@ module.exports = {
     signatureImage: "",
     authorizedSignatoryName: "",
     authorizedSignatoryDesignation: "",
-    declarationText: "We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.",
+    declarationText: "We Declare That This Invoice Shows The Actual Price Of The Goods Described And That All Particulars Are True And Correct.",
     termsAndConditions: "",
-    footerText: "This is a Computer Generated Invoice",
+    footerText: "This Is A Computer Generated Invoice",
     invoicePrefix: "INV",
     invoiceStartNumber: 591,
     invoiceNumberLength: 3,

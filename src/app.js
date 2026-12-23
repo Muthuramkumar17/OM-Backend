@@ -1,5 +1,9 @@
 const express = require("express");
 const cors = require("cors");
+const mongoose = require("mongoose");
+const { formatTextPlugin } = require("./utils/response.js");
+
+mongoose.plugin(formatTextPlugin);
 
 const roleRoutes = require("./routes/role.routes.js");
 const authRoutes = require("./routes/auth.routes.js");

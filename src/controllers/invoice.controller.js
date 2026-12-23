@@ -129,9 +129,12 @@ const createInvoice = async (req, res) => {
   try {
     const order = req.body.orderId
       ? await Order.findById(req.body.orderId)
-        .select("requiresSiteVisit siteVisitReport items roundOffAmount discountAmount totalAmount paidAmount amountReceived")
+        .select("requiresSiteVisit siteVisitReport items roundOffAmount discountAmount totalAmount paidAmount amountReceived paymentStatus")
         .lean()
       : null;
+    if (!order || String(order.paymentStatus || "").toUpperCase() !== "PAID") {
+      return errorResponse(res, "Invoices can only be created for paid orders.", 400);
+    }
     const isSiteVisitOrder = Boolean(order?.requiresSiteVisit);
     const quotedAmount = isSiteVisitOrder ? getApprovedSiteVisitQuote(order) : 0;
 
@@ -239,6 +242,16 @@ const createInvoice = async (req, res) => {
 const getInvoices = async (req, res) => {
   try {
     const filter = req.query.orderId ? { orderId: req.query.orderId } : {};
+    if (req.query.orderId) {
+      const requestedOrder = await Order.findById(req.query.orderId).select("paymentStatus").lean();
+      if (String(requestedOrder?.paymentStatus || "").toUpperCase() !== "PAID") {
+        return successResponse(res, [], "No invoice available for an unpaid order");
+      }
+    }
+    const paidOrders = await Order.find({ paymentStatus: "PAID" }).select("_id").lean();
+    filter.orderId = req.query.orderId
+      ? filter.orderId
+      : { $in: paidOrders.map((order) => order._id) };
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(500, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
     const items = await Invoice.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean();
@@ -261,6 +274,12 @@ const getInvoiceById = async (req, res) => {
   try {
     const item = await Invoice.findById(req.params.id).lean();
     if (!item) return errorResponse(res, "Invoice not found", 404);
+    if (item.orderId) {
+      const order = await Order.findById(item.orderId).select("paymentStatus").lean();
+      if (String(order?.paymentStatus || "").toUpperCase() !== "PAID") {
+        return errorResponse(res, "Invoice preview is available only for paid orders.", 403);
+      }
+    }
     return successResponse(res, await hydrateInvoiceTaxSnapshot(item), "Invoice fetched successfully");
   } catch (error) { return errorResponse(res, error.message); }
 };

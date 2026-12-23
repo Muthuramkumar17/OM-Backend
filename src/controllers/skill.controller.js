@@ -3,8 +3,19 @@ const { successResponse, errorResponse } = require("../utils/response.js");
 
 const createSkill = async (req, res) => {
   try {
+    const displayOrder =
+      req.body.displayOrder === undefined ||
+      req.body.displayOrder === null ||
+      req.body.displayOrder === ""
+        ? await Skill.findOne({})
+            .sort({ displayOrder: -1 })
+            .select("displayOrder")
+            .lean()
+            .then((row) => Number(row?.displayOrder || 0) + 1)
+        : Number(req.body.displayOrder);
     const item = await Skill.create({
       ...req.body,
+      displayOrder,
       createdBy: req.user?.userId || null,
     });
     return successResponse(res, item, "Skill created successfully", 201);

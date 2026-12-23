@@ -17,12 +17,49 @@ const {
 const productImageUrl = (productId, fileId) =>
   `/api/products/${productId}/image/${fileId}`;
 
+const validationErrors = (error) =>
+  error?.name === "ValidationError"
+    ? Object.entries(error.errors || {}).map(([field, item]) => ({
+        field,
+        message: item.message,
+      }))
+    : [];
+
+const escapeRegex = (value) =>
+  String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const createProduct = async (req, res) => {
   let imageFileId = null;
   try {
+    const productName = String(req.body.productName || "").trim();
+    const existingProduct = await Product.findOne({
+      productName: { $regex: `^${escapeRegex(productName)}$`, $options: "i" },
+    }).lean();
+    if (existingProduct) {
+      return errorResponse(
+        res,
+        "Product already exists",
+        409,
+        [{
+          field: "productName",
+          message: "A product with this name already exists.",
+        }],
+      );
+    }
+    const displayOrder =
+      req.body.displayOrder === undefined ||
+      req.body.displayOrder === null ||
+      req.body.displayOrder === ""
+        ? await Product.findOne({})
+            .sort({ displayOrder: -1 })
+            .select("displayOrder")
+            .lean()
+            .then((row) => Number(row?.displayOrder || 0) + 1)
+        : Number(req.body.displayOrder);
     if (req.file) imageFileId = await uploadProductImage(req.file);
     const item = new Product({
       ...req.body,
+      displayOrder,
       productCode: await generateCounter("product", "PROD"),
       imageFileId,
       imageContentType: req.file?.mimetype || null,
@@ -39,7 +76,13 @@ const createProduct = async (req, res) => {
         console.error("Failed to remove an unlinked product image:", cleanupError.message);
       }
     }
-    return errorResponse(res, error.message);
+    const errors = validationErrors(error);
+    return errorResponse(
+      res,
+      errors.length ? "Validation failed" : error.message,
+      errors.length ? 400 : 500,
+      errors.length ? errors : null,
+    );
   }
 };
 const getProducts = async (req, res) => { try { const limit = Math.min(1000, Math.max(1, Number.parseInt(req.query.limit, 10) || 200)); return successResponse(res, await Product.find().sort({ displayOrder: 1 }).limit(limit).lean(), "Products fetched successfully"); } catch (error) { return errorResponse(res, error.message); } };
@@ -200,6 +243,28 @@ const updateProduct = async (req, res) => {
     const item = await Product.findById(req.params.id);
     if (!item) return errorResponse(res, "Product not found", 404);
 
+    if (req.body.productName !== undefined) {
+      const productName = String(req.body.productName || "").trim();
+      const existingProduct = await Product.findOne({
+        _id: { $ne: req.params.id },
+        productName: {
+          $regex: `^${escapeRegex(productName)}$`,
+          $options: "i",
+        },
+      }).lean();
+      if (existingProduct) {
+        return errorResponse(
+          res,
+          "Product already exists",
+          409,
+          [{
+            field: "productName",
+            message: "A product with this name already exists.",
+          }],
+        );
+      }
+    }
+
     const previousImageId = item.imageFileId;
     const fields = { ...req.body };
     delete fields.imageFileId;
@@ -232,7 +297,13 @@ const updateProduct = async (req, res) => {
         console.error("Failed to remove an unlinked product image:", cleanupError.message);
       }
     }
-    return errorResponse(res, error.message);
+    const errors = validationErrors(error);
+    return errorResponse(
+      res,
+      errors.length ? "Validation failed" : error.message,
+      errors.length ? 400 : 500,
+      errors.length ? errors : null,
+    );
   }
 };
 const deleteProduct = async (req, res) => { try { const item = await Product.findByIdAndUpdate(req.params.id, { isActive: false, updatedBy: req.user?.userId || null }, { new: true }); if (!item) return errorResponse(res, "Product not found", 404); return successResponse(res, item, "Product deleted successfully"); } catch (error) { return errorResponse(res, error.message); } };

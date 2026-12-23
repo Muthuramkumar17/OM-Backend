@@ -8,6 +8,65 @@ const {
   errorResponse,
 } = require("../utils/response.js");
 
+const findCustomerDuplicateErrors = async (
+  { mobile, alternateMobile, email },
+  excludeId,
+) => {
+  const normalizedMobile = String(mobile || "").trim();
+  const normalizedAlternateMobile = String(alternateMobile || "").trim();
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const excludeFilter = excludeId ? { _id: { $ne: excludeId } } : {};
+  const [mobileMatch, alternateMobileMatch, emailMatch] = await Promise.all([
+    Customer.findOne({
+      ...excludeFilter,
+      $or: [
+        { mobile: normalizedMobile },
+        { alternateMobile: normalizedMobile },
+      ],
+    }).lean(),
+    normalizedAlternateMobile
+      ? Customer.findOne({
+          ...excludeFilter,
+          $or: [
+            { mobile: normalizedAlternateMobile },
+            { alternateMobile: normalizedAlternateMobile },
+          ],
+        }).lean()
+      : Promise.resolve(null),
+    normalizedEmail
+      ? Customer.findOne({
+          ...excludeFilter,
+          email: normalizedEmail,
+        }).lean()
+      : Promise.resolve(null),
+  ]);
+  const errors = [];
+  if (mobileMatch) {
+    errors.push({
+      field: "mobile",
+      message: "A customer with this mobile number already exists",
+    });
+  }
+  if (alternateMobileMatch) {
+    errors.push({
+      field: "alternateMobile",
+      message: "A customer with this alternate mobile number already exists",
+    });
+  }
+  if (emailMatch) {
+    errors.push({
+      field: "email",
+      message: "A customer with this email already exists",
+    });
+  }
+  return {
+    errors,
+    normalizedMobile,
+    normalizedAlternateMobile,
+    normalizedEmail,
+  };
+};
+
 // Create Customer
 const createCustomer = async (req, res) => {
   try {
@@ -19,6 +78,20 @@ const createCustomer = async (req, res) => {
       notes,
     } = req.body;
 
+    const duplicateCheck = await findCustomerDuplicateErrors({
+      mobile,
+      alternateMobile,
+      email,
+    });
+    if (duplicateCheck.errors.length) {
+      return errorResponse(
+        res,
+        "Customer already exists",
+        409,
+        duplicateCheck.errors,
+      );
+    }
+
     const customerCode =
       await generateCounter(
         "customer",
@@ -29,9 +102,9 @@ const createCustomer = async (req, res) => {
       await Customer.create({
         customerCode,
         fullName,
-        mobile,
-        alternateMobile,
-        email,
+        mobile: duplicateCheck.normalizedMobile,
+        alternateMobile: duplicateCheck.normalizedAlternateMobile || null,
+        email: duplicateCheck.normalizedEmail || null,
         notes,
         createdBy:
           req.user?.userId || null,
@@ -160,14 +233,6 @@ const getCustomerById = async (
         req.params.id
       ).lean();
 
-    if (!customer) {
-      return errorResponse(
-        res,
-        "Customer not found",
-        404
-      );
-    }
-
     return successResponse(
       res,
       customer,
@@ -187,6 +252,27 @@ const updateCustomer = async (
   res
 ) => {
   try {
+    const currentCustomer = await Customer.findById(req.params.id).lean();
+    if (!currentCustomer) {
+      return errorResponse(res, "Customer not found", 404);
+    }
+    const duplicateCheck = await findCustomerDuplicateErrors(
+      {
+        mobile: req.body.mobile ?? currentCustomer.mobile,
+        alternateMobile:
+          req.body.alternateMobile ?? currentCustomer.alternateMobile,
+        email: req.body.email ?? currentCustomer.email,
+      },
+      req.params.id,
+    );
+    if (duplicateCheck.errors.length) {
+      return errorResponse(
+        res,
+        "Customer already exists",
+        409,
+        duplicateCheck.errors,
+      );
+    }
     const customer =
       await Customer.findByIdAndUpdate(
         req.params.id,

@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const timeSlotSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true, preserveCase: true },
     // Groups related time windows into selectable shifts (for example, Day or Night).
     // Existing records without this field remain in the backward-compatible General shift.
     shift: { type: String, trim: true, default: "General" },

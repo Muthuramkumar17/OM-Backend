@@ -155,7 +155,7 @@ const DEFAULT_ORDER_STATUSES = [
     workflowAction: "COMPLETE_VISIT",
     displayOrder: 7,
     icon: "completed",
-    flowLabels: { SITE_VISIT: "Done (Completed)" },
+    flowLabels: { SITE_VISIT: "Completed" },
     trackingSteps: [
       { flow: "ORDER", sequence: 4, label: "Completed" },
       { flow: "SITE_VISIT", sequence: 6, label: "Completed" },
@@ -370,7 +370,11 @@ const ensureDefaultOrderStatuses = async () => {
 const getOrderStatuses = async (req, res) => {
   try {
     const filter = req.query.includeInactive === "true" ? {} : { isActive: { $ne: false } };
-    const items = await OrderStatus.find(filter).sort({ displayOrder: 1, code: 1 }).lean();
+    const items = (await OrderStatus.find(filter).sort({ displayOrder: 1, code: 1 }).lean()).map((item) =>
+      item.code === "COMPLETED"
+        ? { ...item, label: "Completed", flowLabels: { ...item.flowLabels, SITE_VISIT: "Completed" } }
+        : item,
+    );
     return successResponse(res, items, "Order statuses fetched successfully");
   } catch (error) {
     return errorResponse(res, error.message);
